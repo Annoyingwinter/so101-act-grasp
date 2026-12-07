@@ -1,0 +1,20 @@
+{
+  "_说明": "训练时在线随机增强（lerobot ImageTransformsConfig）。不写进数据集；每个 epoch 每帧随机抽 max_num_transforms 种、随机顺序。用 scripts/preview_augment.py 看效果再调强度。weight 是被抽中的相对概率。",
+  "enable": true,
+  "max_num_transforms": 4,
+  "random_order": true,
+  "tfs": {
+    "crop_shift": {"weight": 2.0, "type": "RandomAffine",
+                   "kwargs": {"degrees": [-4.0, 4.0], "translate": [0.06, 0.06], "scale": [0.92, 1.08]}},
+    "color": {"weight": 2.0, "type": "ColorJitter",
+              "kwargs": {"brightness": [0.75, 1.25], "contrast": [0.75, 1.25],
+                         "saturation": [0.6, 1.4], "hue": [-0.04, 0.04]}},
+    "temperature": {"weight": 1.0, "type": "PlanckianJitter", "kwargs": {"temperature": [4000, 9000]}},
+    "light_patch": {"weight": 1.0, "type": "GaussianPatchBrightness",
+                    "kwargs": {"num_patches": [1, 3], "sigma_range": [0.1, 0.3], "factor_range": [0.6, 1.4]}},
+    "shadow": {"weight": 0.5, "type": "RandomShadow", "kwargs": {"opacity": [0.2, 0.5]}},
+    "motion_blur": {"weight": 0.5, "type": "MotionBlur", "kwargs": {"kernel_size": [3, 7]}},
+    "noise": {"weight": 0.5, "type": "GaussianNoise", "kwargs": {"std": [2.0, 10.0]}},
+    "sharpness": {"weight": 0.5, "type": "SharpnessJitter", "kwargs": {"sharpness": [0.6, 1.4]}}
+  }
+}

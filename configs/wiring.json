@@ -1,0 +1,13 @@
+{
+  "lelab_profile": "so101",
+  "_cameras": "LeLab 配置里的相机名 -> Windows 里的设备名（设备管理器 / 相机列表里看到的名字）",
+  "cameras": {
+    "wrist": "USB Camera",
+    "top": "2MP USB Camera"
+  },
+  "_adapters": "只在舵机不回应时用来猜：转接板序列号 -> 臂",
+  "adapters": {
+    "5B79050094": "leader",
+    "5B79050540": "follower"
+  }
+}

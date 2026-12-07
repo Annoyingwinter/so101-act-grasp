@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SO-101 从臂实时控制台</title>
+<style>
+  :root {
+    --bg: #0f1417;
+    --panel: #161e22;
+    --line: #26343a;
+    --text: #dbe7ea;
+    --muted: #7d959c;
+    --accent: #2ec4a6;
+    --warn: #e6a23c;
+    --danger: #e05c5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #17232a, #12191d);
+  }
+  header h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .5px; }
+  .pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .pill.on { color: var(--accent); border-color: #1f6a5c; background: #10241f; }
+  .pill.bad { color: var(--danger); border-color: #6a2b2b; background: #241416; }
+  main {
+    display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(420px, 1fr);
+    gap: 18px; padding: 18px 22px 26px;
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+  }
+  .panel h2 {
+    font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted);
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  #cam {
+    width: 100%; border-radius: 8px; background: #000; display: block;
+    aspect-ratio: 4 / 3; object-fit: cover;
+  }
+  #camTop {
+    width: 100%; border-radius: 8px; background: #000; display: block;
+    aspect-ratio: 16 / 9; object-fit: cover;
+  }
+  .camWrap { position: relative; }
+  .camWrap #cam { cursor: crosshair; }
+  .camOverlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px; background: rgba(8,12,14,.86); border-radius: 8px;
+    transition: opacity .25s;
+  }
+  .camOverlay.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+  .camFoot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .joint { margin-bottom: 12px; }
+  .joint .row1 { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+  .joint .row1 b { font-weight: 600; }
+  .joint .val { font-variant-numeric: tabular-nums; color: var(--accent); }
+  .joint .now { color: var(--muted); font-size: 11px; margin-left: 8px; }
+  input[type=range] {
+    width: 100%; height: 4px; appearance: none; background: #2b3a41; border-radius: 3px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #0f1417; cursor: pointer;
+  }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  button {
+    background: #1d2a30; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+  }
+  button:hover { border-color: #3b5259; background: #22323a; }
+  button.primary { background: #153029; border-color: #24584c; color: var(--accent); }
+  button.danger { background: #2a1618; border-color: #5c2a2a; color: var(--danger); }
+  .inline { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .inline input[type=number] {
+    width: 62px; background: #0f171a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 7px; font-size: 12px;
+  }
+  #log {
+    height: 118px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px;
+    color: var(--muted); background: #0e1518; border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; margin-top: 10px;
+  }
+  footer { padding: 0 22px 22px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SO-101 从臂实时控制台</h1>
+  <span class="pill" id="pillTorque">力矩 …</span>
+  <span class="pill" id="pillCam">相机 …</span>
+  <span class="pill" id="pillSeq">空闲</span>
+  <span class="pill" id="pillServo">伺服 空闲</span>
+  <span style="flex:1"></span>
+  <span class="inline">最大速度 <input type="range" id="speed" min="5" max="90" step="1" value="35" style="width:150px"> <b id="speedVal">35</b>°/s</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>末端相机</h2>
+    <div class="camWrap">
+      <img id="cam" alt="wrist camera">
+      <div class="camOverlay" id="camOverlay">相机连接中…</div>
+    </div>
+    <div class="camFoot">
+      <span id="camInfo">index — · — fps</span>
+      <span>拖动滑块即可实时驱动，无需重启</span>
+    </div>
+
+    <h2 style="margin-top:18px">俯视相机</h2>
+    <div class="camWrap">
+      <img id="camTop" alt="overhead camera">
+      <div class="camOverlay" id="camTopOverlay">俯视相机连接中…</div>
+    </div>
+    <div class="camFoot">
+      <span id="camTopInfo">index — · — fps</span>
+      <span>正上方俯视 · 只显示，不参与伺服</span>
+    </div>
+    <div class="inline" style="margin-top:8px">
+      裁剪框
+      <input type="text" id="roi" value="0.20,0.28,0.73,0.89" spellcheck="false"
+        style="width:178px;background:#0f171a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:12px">
+      <button onclick="applyRoi()">应用</button>
+      <span style="color:#5f767d">x0,y0,x1,y1（0–1 或 %），空着等于全幅</span>
+    </div>
+    <div id="log"></div>
+  </section>
+
+  <section class="panel">
+    <h2>关节目标（热修改）</h2>
+    <div id="joints"></div>
+
+    <div class="btns">
+      <button class="primary" onclick="home()">回中 (H)</button>
+      <button onclick="freeze()">冻结 (Space)</button>
+      <button id="torqueBtn" class="danger" onclick="toggleTorque()">释放力矩</button>
+    </div>
+
+    <h2 style="margin-top:18px">预设动作</h2>
+    <div class="inline" style="margin-bottom:8px">
+      幅度 <input type="number" id="amp" value="12" min="2" max="60" step="1"> °
+      <span>（夹爪动作用 60 作为开口）</span>
+    </div>
+    <div class="btns">
+      <button onclick="preset('pan')">左右摆</button>
+      <button onclick="preset('nod')">点头</button>
+      <button onclick="preset('roll')">腕部旋转</button>
+      <button onclick="preset('lift')">抬臂</button>
+      <button onclick="preset('gripper')">夹爪开合</button>
+      <button class="danger" onclick="presetStop()">停止动作</button>
+    </div>
+
+    <h2 style="margin-top:18px">视觉伺服（点哪对准哪）</h2>
+    <div class="btns">
+      <button class="primary" onclick="aimMarker()">对准 ArUco 标记</button>
+      <button onclick="aimClass()">对准物体</button>
+      <button class="danger" onclick="stopServo()">停止对准</button>
+    </div>
+    <div class="inline" style="margin-top:8px">
+      类别 <input type="number" id="dummy" style="display:none">
+      <input type="text" id="cls" value="cup" style="width:110px;background:#0f171a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:12px">
+      <span id="servoMsg">在画面上点一下，也能把那一点挪到中心</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  串口位置控制，后台 30 Hz 下发 Goal_Position：滑块/参数改动立即生效，不存在编译或烧录步骤。
+</footer>
+
+<script>
+const JOINTS = [
+  ["shoulder_pan",  "底座旋转"],
+  ["shoulder_lift", "大臂升降"],
+  ["elbow_flex",    "小臂弯曲"],
+  ["wrist_flex",    "腕部俯仰"],
+  ["wrist_roll",    "腕部旋转"],
+  ["gripper",       "夹爪开合"],
+];
+let state = null;
+const dragging = {};
+const pending = {};
+let timer = null;
+
+function log(msg) {
+  const el = document.getElementById("log");
+  const t = new Date().toLocaleTimeString("zh-CN", {hour12:false});
+  el.innerHTML += `<div>${t}  ${msg}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+// 相机：逐帧拉 JPEG（不依赖 multipart/x-mixed-replace，内嵌浏览器也能显示；
+// 服务重启后会自动恢复，不需要刷新页面）
+const camImg = document.getElementById("cam");
+const camOverlay = document.getElementById("camOverlay");
+let camObjURL = null;
+let lastFrameAt = 0;
+
+async function pullFrame() {
+  try {
+    const r = await fetch("/frame", {cache: "no-store"});
+    if (r.status === 200) {
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      camImg.src = url;
+      if (camObjURL) URL.revokeObjectURL(camObjURL);
+      camObjURL = url;
+      lastFrameAt = Date.now();
+      camOverlay.classList.add("hide");
+    } else {
+      camOverlay.classList.remove("hide");
+      camOverlay.textContent = "相机正在连接…";
+    }
+  } catch (e) {
+    camOverlay.classList.remove("hide");
+    camOverlay.textContent = "服务未响应，重试中…";
+  }
+  setTimeout(pullFrame, 40);
+}
+
+setInterval(() => {
+  if (Date.now() - lastFrameAt > 2500) {
+    camOverlay.classList.remove("hide");
+    camOverlay.textContent = state && state.camera.ok ? "等待相机画面…" : "相机未连接";
+    lastFrameAt = Date.now();   // 避免每 2.5 s 重复贴同一条
+  }
+}, 1000);
+
+pullFrame();
+
+// 俯视相机：同一套逐帧拉图，独立 URL，不影响腕部相机与伺服点击
+const camTopImg = document.getElementById("camTop");
+const camTopOverlay = document.getElementById("camTopOverlay");
+let camTopObjURL = null;
+let lastTopFrameAt = 0;
+let camTopRatio = 0;
+
+// 裁剪后画面比例会变（不再是 16:9），跟着图片真实比例调整面板高度
+camTopImg.addEventListener("load", () => {
+  const nw = camTopImg.naturalWidth, nh = camTopImg.naturalHeight;
+  if (!nw || !nh) return;
+  const r = nw / nh;
+  if (Math.abs(r - camTopRatio) > 0.003) {
+    camTopRatio = r;
+    camTopImg.style.aspectRatio = `${nw} / ${nh}`;
+  }
+});
+
+function applyRoi() {
+  const v = document.getElementById("roi").value.trim();
+  post("/api/overhead_roi", {roi: v});
+  log("俯视裁剪 → " + (v || "全幅"));
+}
+
+async function pullTopFrame() {
+  try {
+    const r = await fetch("/frame_overhead", {cache: "no-store"});
+    if (r.status === 200) {
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      camTopImg.src = url;
+      if (camTopObjURL) URL.revokeObjectURL(camTopObjURL);
+      camTopObjURL = url;
+      lastTopFrameAt = Date.now();
+      camTopOverlay.classList.add("hide");
+    } else {
+      camTopOverlay.classList.remove("hide");
+      camTopOverlay.textContent = "俯视相机连接中…";
+    }
+  } catch (e) {
+    camTopOverlay.classList.remove("hide");
+    camTopOverlay.textContent = "服务未响应，重试中…";
+  }
+  setTimeout(pullTopFrame, 90);
+}
+
+setInterval(() => {
+  if (Date.now() - lastTopFrameAt > 2500) {
+    camTopOverlay.classList.remove("hide");
+    camTopOverlay.textContent = (state && state.overhead && state.overhead.ok)
+      ? "等待俯视画面…" : "俯视相机未连接";
+    lastTopFrameAt = Date.now();
+  }
+}, 1000);
+
+pullTopFrame();
+
+function buildSliders() {
+  const box = document.getElementById("joints");
+  for (const [key, label] of JOINTS) {
+    const div = document.createElement("div");
+    div.className = "joint";
+    div.innerHTML = `
+      <div class="row1"><b>${label} <span style="color:#5f767d">${key}</span></b>
+        <span><span class="val" id="v_${key}">—</span><span class="now" id="n_${key}"></span></span></div>
+      <input type="range" id="s_${key}" min="-180" max="180" step="0.5" value="0">`;
+    box.appendChild(div);
+    const slider = div.querySelector("input");
+    slider.addEventListener("pointerdown", () => { dragging[key] = true; });
+    slider.addEventListener("pointerup", () => { dragging[key] = false; });
+    slider.addEventListener("blur", () => { dragging[key] = false; });
+    slider.addEventListener("input", () => {
+      document.getElementById(`v_${key}`).textContent = Number(slider.value).toFixed(1);
+      pending[key] = Number(slider.value);
+      clearTimeout(timer);
+      timer = setTimeout(flush, 90);
+    });
+  }
+}
+
+async function flush() {
+  const joints = {...pending};
+  for (const k in pending) delete pending[k];
+  await post("/api/target", {joints});
+}
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+    const s = await r.json();
+    if (s.error) { log("拒绝：" + s.error); }
+    else apply(s);
+  } catch (e) { log("请求失败：" + e); }
+}
+
+function apply(s) {
+  state = s;
+  document.getElementById("pillTorque").textContent = s.torque ? "力矩 已使能" : "力矩 已释放";
+  document.getElementById("pillTorque").className = "pill " + (s.torque ? "on" : "bad");
+  document.getElementById("pillCam").textContent = s.camera.ok ? `相机 #${s.camera.index} ${s.camera.fps.toFixed(1)}fps` : "相机 未连接";
+  document.getElementById("pillCam").className = "pill " + (s.camera.ok ? "on" : "bad");
+  document.getElementById("pillSeq").textContent = s.sequence.running ? "运行 " + s.sequence.name : "空闲";
+  document.getElementById("pillSeq").className = "pill " + (s.sequence.running ? "on" : "");
+
+  const sv = s.servo || {err: [1, 1]};
+  const sp = document.getElementById("pillServo");
+  if (sv.active) {
+    const e = Math.abs(sv.err[0]) * 100 + Math.abs(sv.err[1]) * 100;
+    sp.textContent = sv.phase === "run" ? `伺服 对准中 ${e.toFixed(1)}%` : "伺服 " + (sv.message || "标定中");
+  } else {
+    sp.textContent = "伺服 空闲";
+  }
+  sp.className = "pill " + (sv.active ? "on" : "");
+  document.getElementById("servoMsg").textContent = sv.message || "在画面上点一下，也能把那一点挪到中心";
+  document.getElementById("camInfo").textContent =
+    `index ${s.camera.index} · ${s.camera.fps.toFixed(1)} fps` +
+    (s.camera.ok ? (s.camera.mean < 5 ? " · 画面接近全黑，检查镜头" : " · 腕部视角") : " · 未打开");
+  const oh = s.overhead || {index: null, ok: false, fps: 0, width: 0, height: 0, mean: 0};
+  document.getElementById("camTopInfo").textContent =
+    (oh.index === null || oh.index === undefined || oh.index < 0)
+      ? "未启用（--overhead-camera -1）"
+      : `index ${oh.index} · ${Number(oh.fps || 0).toFixed(1)} fps` +
+        (oh.ok ? ` · ${oh.width}×${oh.height}` + (oh.mean < 5 ? " · 画面接近全黑" : " · 俯视视角")
+               : " · 未打开");
+  const roiEl = document.getElementById("roi");
+  if (oh.roi && document.activeElement !== roiEl) {
+    roiEl.value = oh.roi.map(v => Number(v).toFixed(2)).join(",");
+  }
+
+  for (const [key] of JOINTS) {
+    const slider = document.getElementById("s_" + key);
+    const lo = s.limits[key][0], hi = s.limits[key][1];
+    slider.min = lo; slider.max = hi;
+    if (!dragging[key] && !pending[key]) slider.value = s.target[key];
+    document.getElementById("v_" + key).textContent = Number(s.target[key]).toFixed(1);
+    document.getElementById("n_" + key).textContent = `当前 ${Number(s.present[key]).toFixed(1)}`;
+  }
+  document.getElementById("speed").value = s.speed;
+  document.getElementById("speedVal").textContent = s.speed;
+  const btn = document.getElementById("torqueBtn");
+  btn.textContent = s.torque ? "释放力矩" : "使能力矩";
+  btn.className = s.torque ? "danger" : "primary";
+}
+
+function home() { post("/api/home"); log("回中"); }
+function freeze() { post("/api/stop"); log("冻结在当前姿态"); }
+function presetStop() { post("/api/stop"); log("停止预设动作"); }
+function toggleTorque() { post("/api/torque", {enabled: !(state && state.torque)}); }
+function aimMarker() { post("/api/servo", {action: "aim", source: "marker"}); log("对准 ArUco 标记"); }
+function aimClass() {
+  const cls = document.getElementById("cls").value.trim();
+  post("/api/servo", {action: "aim", source: "class", cls});
+  log("对准物体 " + (cls || "（任意）"));
+}
+function stopServo() { post("/api/servo", {action: "stop"}); log("停止视觉伺服"); }
+
+camImg.addEventListener("click", (e) => {
+  const r = camImg.getBoundingClientRect();
+  const u = (e.clientX - r.left) / r.width;
+  const v = (e.clientY - r.top) / r.height;
+  post("/api/servo", {action: "start", u, v});
+  log(`对准 (${(u * 100).toFixed(0)}%, ${(v * 100).toFixed(0)}%)`);
+});
+function preset(name) {
+  const amp = Number(document.getElementById("amp").value || 12);
+  post("/api/preset", {name, amp});
+  log(`运行预设 ${name}，幅度 ${amp}`);
+}
+
+document.getElementById("speed").addEventListener("input", (e) => {
+  document.getElementById("speedVal").textContent = e.target.value;
+  clearTimeout(timer);
+  timer = setTimeout(() => post("/api/config", {speed: Number(e.target.value)}), 120);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); freeze(); }
+  if (e.key === "h" || e.key === "H") { home(); }
+});
+
+buildSliders();
+fetch("/api/state").then(r => r.json()).then(apply).catch(e => log("初始化失败 " + e));
+setInterval(() => fetch("/api/state").then(r => r.json()).then(apply).catch(()=>{}), 300);
+log("控制台就绪");
+</script>
+</body>
+</html>

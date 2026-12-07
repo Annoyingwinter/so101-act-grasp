@@ -1,0 +1,38 @@
+{
+  "session_id": "20261128_233125",
+  "meta": {
+    "model_name": "act_v1_grasp_cube",
+    "policy_type": "act",
+    "checkpoint": "50k",
+    "inference_mode": "sync",
+    "overrides": "",
+    "task": "pick up the gray cube and place it in the black ring"
+  },
+  "home_pose": {
+    "shoulder_pan": -18.153846153846153,
+    "shoulder_lift": -24.615384615384617,
+    "elbow_flex": 31.164835164835164,
+    "wrist_flex": 76.43956043956044,
+    "wrist_roll": -2.065934065934066,
+    "gripper": 23.10635042081102
+  },
+  "grasp_detector": {
+    "open_min": 45.0,
+    "hold_band": "8,70",
+    "hold_s": 1.0,
+    "stable_tol": 2.0
+  },
+  "cameras": [
+    {
+      "name": "wrist",
+      "policy_key": "observation.images.wrist",
+      "capture_hw": [
+        480,
+        640
+      ],
+      "target_hw": null
+    }
+  ],
+  "fps": 30,
+  "max_step": 10.0
+}
